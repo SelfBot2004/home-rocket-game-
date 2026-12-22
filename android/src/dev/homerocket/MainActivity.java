@@ -23,10 +23,12 @@ public final class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(16,35,43));
         if (Build.VERSION.SDK_INT >= 30) {
             getWindow().setDecorFitsSystemWindows(false);
-            root.setOnApplyWindowInsetsListener((view,insets) -> {
-                Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
-                view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
-                return WindowInsets.CONSUMED;
+            root.setOnApplyWindowInsetsListener(new View.OnApplyWindowInsetsListener() {
+                @Override public WindowInsets onApplyWindowInsets(View view, WindowInsets insets) {
+                    Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                    view.setPadding(bars.left,bars.top,bars.right,bars.bottom);
+                    return WindowInsets.CONSUMED;
+                }
             });
         }
         web=new WebView(this); web.setBackgroundColor(Color.rgb(16,35,43));
@@ -50,8 +52,10 @@ public final class MainActivity extends Activity {
     }
     @Override public void onBackPressed() {
         if(web==null){super.onBackPressed();return;}
-        web.evaluateJavascript("Boolean(window.homeRocketBack && window.homeRocketBack())", result -> {
-            if(!"true".equals(result))finish();
+        web.evaluateJavascript("Boolean(window.homeRocketBack && window.homeRocketBack())", new android.webkit.ValueCallback<String>() {
+            @Override public void onReceiveValue(String result) {
+                if(!"true".equals(result))finish();
+            }
         });
     }
     @Override protected void onPause(){super.onPause();if(web!=null){web.evaluateJavascript("window.dispatchEvent(new Event('blur'))",null);web.onPause();}}
