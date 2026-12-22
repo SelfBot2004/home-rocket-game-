@@ -1,0 +1,27 @@
+/* Fictional arcade toy-flight model. Values are game balancing units only. */
+(function(root){'use strict';
+const parts={
+ shell:[{id:'tin',name:'Tin Toy',cost:0,lift:0,balance:1,glide:0,color:'#7ad5c9',desc:'Easy-going'},{id:'bubble',name:'Bubble Pod',cost:20,lift:1,balance:2,glide:0,color:'#73b6e9',desc:'Steady arc'},{id:'comet',name:'Comet Shell',cost:45,lift:3,balance:0,glide:0,color:'#f2ab77',desc:'Speedy'}],
+ cap:[{id:'round',name:'Round Cap',cost:0,lift:0,balance:1,glide:0,color:'#f6d383',desc:'Balanced'},{id:'star',name:'Star Cap',cost:15,lift:1,balance:1,glide:0,color:'#e5a5e7',desc:'Smooth arc'},{id:'gem',name:'Gem Cap',cost:35,lift:2,balance:2,glide:0,color:'#a8efd4',desc:'All-rounder'}],
+ wings:[{id:'mini',name:'Mini Wings',cost:0,lift:0,balance:1,glide:1,color:'#f2a176',desc:'Starter'},{id:'sweep',name:'Sweep Wings',cost:25,lift:0,balance:3,glide:1,color:'#7fc4e7',desc:'Steady flight'},{id:'sun',name:'Sun Wings',cost:55,lift:2,balance:3,glide:2,color:'#f9d66b',desc:'Agile'}],
+ core:[{id:'spark',name:'Spark Core',cost:0,lift:2,balance:0,glide:0,color:'#f4ac62',desc:'Friendly boost'},{id:'nova',name:'Nova Core',cost:30,lift:5,balance:0,glide:0,color:'#85dcdd',desc:'Bigger boost'},{id:'aurora',name:'Aurora Core',cost:65,lift:8,balance:0,glide:0,color:'#bb9bf1',desc:'High skies'}],
+ glide:[{id:'petal',name:'Petal Glider',cost:0,lift:0,balance:0,glide:2,color:'#edc97e',desc:'Soft return'},{id:'kite',name:'Kite Glider',cost:20,lift:0,balance:1,glide:4,color:'#8ce6c7',desc:'Gentle glide'},{id:'halo',name:'Halo Glider',cost:45,lift:0,balance:2,glide:6,color:'#a7aef2',desc:'Extra cushion'}]};
+const keys=Object.keys(parts), levels=[{name:'First flight',goal:90,reward:35,desc:'Reach the treetops and return gently.'},{name:'Cloud chase',goal:165,reward:55,desc:'Climb above the garden haze.'},{name:'Sunset sprint',goal:250,reward:75,desc:'A longer climb with restless air.'},{name:'Aurora alley',goal:350,reward:105,desc:'Reach the glowing high sky.'}];
+function defaults(){return {version:1,credits:40,unlocked:0,best:[0,0,0,0],owned:Object.fromEntries(keys.map(k=>[k,[parts[k][0].id]])),build:Object.fromEntries(keys.map(k=>[k,parts[k][0].id])),assist:true,reduced:false}}
+function load(raw){let d=defaults();try{let s=JSON.parse(raw);if(!s||s.version!==1)return d;d.credits=Number.isFinite(s.credits)?Math.max(0,Math.min(999999,Math.floor(s.credits))):40;d.unlocked=Number.isInteger(s.unlocked)?Math.min(levels.length-1,Math.max(0,s.unlocked)):0;d.best=d.best.map((_,i)=>Math.max(0,Math.min(99999,Math.floor(Number(s.best?.[i])||0))));for(let k of keys){d.owned[k]=parts[k].filter(p=>p.cost===0||s.owned?.[k]?.includes(p.id)).map(p=>p.id);if(d.owned[k].includes(s.build?.[k]))d.build[k]=s.build[k]}d.assist=s.assist!==false;d.reduced=s.reduced===true}catch{}return d}
+function pick(s,k,id){let p=parts[k]?.find(x=>x.id===id);if(!p)return false;if(!s.owned[k].includes(id)){if(s.credits<p.cost)return false;s.credits-=p.cost;s.owned[k].push(id)}s.build[k]=id;return true}
+function chosen(s){return Object.fromEntries(keys.map(k=>[k,parts[k].find(p=>p.id===s.build[k])||parts[k][0]]))}
+function stats(s){let p=Object.values(chosen(s));return {lift:p.reduce((a,b)=>a+b.lift,0),balance:p.reduce((a,b)=>a+b.balance,0),glide:p.reduce((a,b)=>a+b.glide,0)}}
+function createFlight(s,level,seed=1){return{level,seed:seed>>>0,st:stats(s),cosmetic:chosen(s),assist:s.assist,phase:'boost',t:0,x:0,y:0,vx:0,vy:0,angle:0,omega:0,maxY:0,energy:1,glide:false,done:false,soft:false,score:0}}
+const STEP=1/60,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function tick(f,input=0,deploy=false,dt=STEP){if(f.done)return;dt=clamp(dt,0,STEP);f.t+=dt;let s=f.st;let breeze=Math.sin(f.t*.7+f.seed*.13)*(1+f.level*.7)+Math.sin(f.t*.2+f.seed*.03)*.6;let equilibrium=f.assist?4.8:1.4;f.omega+=(input*2.6+breeze*.18-f.angle*equilibrium-f.omega*(1.5+s.balance*.3))*dt;f.angle=clamp(f.angle+f.omega*dt,-.94,.94);
+ if(f.phase==='boost'){f.energy=Math.max(0,1-f.t/(2.7+s.lift*.095));if(f.energy<=0)f.phase='coast';}
+ if(f.phase==='coast'&&f.vy<0)f.phase='descent';if(deploy&&f.phase==='descent'){f.glide=true;f.phase='glide'}
+ let upward=f.phase==='boost'?(28+s.lift*1.7)*(0.65+0.35*f.energy)*Math.cos(f.angle):0;
+ let gravity=12, drag=f.glide?.65:.13;f.vy+=(upward-gravity-f.vy*drag)*dt;f.vx+=(input*7+breeze+Math.sin(f.angle)*upward*.2-f.vx*.39)*dt;f.x=clamp(f.x+f.vx*dt,-155,155);f.y+=f.vy*dt;f.maxY=Math.max(f.maxY,f.y);
+ if(f.t>1&&f.y<=0){let speed=Math.abs(f.vy);f.y=0;f.soft=f.glide&&speed<24+s.glide*1.2;f.phase='landed';f.done=true;f.score=Math.round(f.maxY);}
+ if(f.t>95){f.done=true;f.phase='landed';f.soft=false;f.score=Math.round(f.maxY)}return f}
+function award(s,f){if(!f.done||f.awarded)return null;f.awarded=true;const lv=levels[f.level];const success=f.score>=lv.goal&&f.soft;let reward=Math.max(5,Math.min(18,Math.floor(f.score/12)))+(success?lv.reward:0);s.credits+=reward;s.best[f.level]=Math.max(s.best[f.level],f.score);if(success)s.unlocked=Math.max(s.unlocked,Math.min(levels.length-1,f.level+1));return{success,reward,height:f.score,soft:f.soft}}
+function auto(s,level,seed){let f=createFlight(s,level,seed);for(let i=0;i<6000&&!f.done;i++)tick(f,Math.abs(f.angle)>.06?-Math.sign(f.angle)*.35:0,true);return f}
+const api={parts,keys,levels,defaults,load,pick,chosen,stats,createFlight,tick,award,auto,STEP,clamp};if(typeof module==='object')module.exports=api;else root.Rocket=api;
+})(typeof globalThis!=='undefined'?globalThis:window);
